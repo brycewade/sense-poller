@@ -1,0 +1,14 @@
+---
+id: sensedashboard
+name: Sense Dashboard
+summary: Home power from Sense
+desc: Live watts, today's kWh, the top devices and the last 24 hours of hourly use, read from the InfluxDB database that sense-poller writes.
+author: brycewade
+fileName: sense_dashboard.star
+packageName: sensedashboard
+recommendedInterval: 60
+supports2x: true
+category: utilities
+tags:
+  - data-visual
+  - utility

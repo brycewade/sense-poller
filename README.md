@@ -43,6 +43,14 @@ SELECT last(power_w) FROM sense_power
 SELECT consumption_kwh FROM sense_energy WHERE period = 'hour' AND time > now() - 24h
 ```
 
+## Tronbyt app
+
+`tronbyt/sensedashboard` is a Tronbyt app showing live watts, today's kWh, the top devices that are on, and the last 24 hours as hourly bars. The bar for the hour still in progress is dimmer. At 64x32 it leaves out the device list.
+
+Upload the folder's files to Tronbyt as a zip, with `manifest.yaml` at the zip's root, then set **InfluxDB URL** to the server that holds the `sense` database, e.g. `http://192.168.1.10:8086`. Leave the URL blank to see sample data. Sense's "Always On" and "Other" loads are left out of the device list unless **Show Always On and Other** is on.
+
+The Tronbyt server must be allowed to reach LAN addresses (`PIXLET_HTTP_BLOCK_PRIVATE_IPS=false`).
+
 ## Development
 
 ```
