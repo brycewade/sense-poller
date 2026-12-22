@@ -37,6 +37,15 @@ BAR_COLOR = "#2e7dd7"
 # The newest hour is still in progress.
 BAR_NOW_COLOR = "#3d6696"
 
+# Time-of-day rate periods: (completed hour, hour in progress).
+RATE_COLORS = {
+    "saver": ("#2fb35a", "#2a6b3d"),
+    "off": ("#e0a526", "#86672a"),
+    "peak": ("#e0453a", "#87362f"),
+}
+
+DEFAULT_TZ = "America/Chicago"
+
 def main(config):
     url = config.str("url", "")
     if url:
@@ -45,6 +54,15 @@ def main(config):
             return render_error(error)
     else:
         data = sample_data()
+
+    rates = None
+    if config.bool("tod_colors", False):
+        rates = {
+            "tz": config.get("$tz") or DEFAULT_TZ,
+            "peak": (int(config.get("peak_start", "16")), int(config.get("peak_end", "22"))),
+            "saver": (int(config.get("saver_start", "22")), int(config.get("saver_end", "5"))),
+        }
+    data["rates"] = rates
 
     if not config.bool("show_catch_all", False):
         data["devices"] = [d for d in data["devices"] if d[0] not in CATCH_ALL_DEVICES]
@@ -77,7 +95,7 @@ def fetch(url):
         if watts:
             devices.append((s["tags"]["device"].strip(), watts))
 
-    hours = [v[1] for s in results[3].get("series", []) for v in s["values"] if v[1] != None]
+    hours = [(v[0], v[1]) for s in results[3].get("series", []) for v in s["values"] if v[1] != None]
 
     return {
         "watts": power[1],
@@ -95,12 +113,14 @@ def first_point(result):
     return series[0]["values"][0]
 
 def sample_data():
+    kwh = [0.8, 0.7, 0.9, 0.7, 1.3, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 1.1, 1.0, 1.3, 2.6, 2.5, 1.5, 1.0, 1.0, 0.9, 1.0, 1.7, 1.1, 0.4]
+    newest = time.now().unix // 3600 * 3600
     return {
         "watts": 984,
         "stale": False,
         "today_kwh": 22.6,
         "devices": [("Dryer", 2810), ("Samsung TV", 127), ("Fridge", 73), ("Always On", 508), ("Other", 276)],
-        "hours": [0.8, 0.7, 0.9, 0.7, 1.3, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 1.1, 1.0, 1.3, 2.6, 2.5, 1.5, 1.0, 1.0, 0.9, 1.0, 1.7, 1.1, 0.4],
+        "hours": [(newest - (len(kwh) - 1 - i) * 3600, k) for i, k in enumerate(kwh)],
         "label": "sample data",
     }
 
@@ -123,12 +143,30 @@ def watts_row(data, font, unit_font):
         ],
     )
 
-def bars(hours, bar_width, gap, height):
-    peak = max(hours) if hours else 0
+def in_hours(hour, span):
+    start, end = span
+    if start <= end:
+        return start <= hour and hour < end
+    return hour >= start or hour < end
+
+def rate_period(ts, rates):
+    hour = time.from_timestamp(int(ts)).in_location(rates["tz"]).hour
+    if in_hours(hour, rates["peak"]):
+        return "peak"
+    if in_hours(hour, rates["saver"]):
+        return "saver"
+    return "off"
+
+def bars(hours, rates, bar_width, gap, height):
+    peak = max([kwh for _, kwh in hours]) if hours else 0
     children = []
-    for i, kwh in enumerate(hours):
+    for i, (ts, kwh) in enumerate(hours):
         h = max(1, int(kwh / peak * height + 0.5)) if peak > 0 else 1
-        color = BAR_NOW_COLOR if i == len(hours) - 1 else BAR_COLOR
+        now = i == len(hours) - 1
+        if rates:
+            color = RATE_COLORS[rate_period(ts, rates)][1 if now else 0]
+        else:
+            color = BAR_NOW_COLOR if now else BAR_COLOR
         children.append(render.Padding(
             pad = (0, height - h, gap, 0),
             child = render.Box(width = bar_width, height = h, color = color),
@@ -181,7 +219,7 @@ def layout_2x(data):
                 ],
             ),
             render.Box(height = 2),
-            bars(data["hours"], 4, 1, HEIGHT - 42),
+            bars(data["hours"], data["rates"], 4, 1, HEIGHT - 42),
         ],
     )
 
@@ -202,7 +240,7 @@ def layout_1x(data):
                 ),
             ),
             render.Box(height = 2),
-            bars(data["hours"], 2, 0, HEIGHT - 18),
+            bars(data["hours"], data["rates"], 2, 0, HEIGHT - 18),
         ],
     )
 
@@ -227,5 +265,53 @@ def get_schema():
                 icon = "eye",
                 default = False,
             ),
+            schema.Toggle(
+                id = "tod_colors",
+                name = "Color by time-of-day rate",
+                desc = "Color the hourly bars by rate period: green super off-peak, amber off-peak, red on-peak",
+                icon = "clock",
+                default = False,
+            ),
+            schema.Dropdown(
+                id = "peak_start",
+                name = "On-peak starts",
+                desc = "First hour of the on-peak period",
+                icon = "arrowUp",
+                default = "16",
+                options = HOUR_OPTIONS,
+            ),
+            schema.Dropdown(
+                id = "peak_end",
+                name = "On-peak ends",
+                desc = "Hour the on-peak period ends",
+                icon = "arrowDown",
+                default = "22",
+                options = HOUR_OPTIONS,
+            ),
+            schema.Dropdown(
+                id = "saver_start",
+                name = "Super off-peak starts",
+                desc = "First hour of the super off-peak period; set start and end equal if your rate has none",
+                icon = "moon",
+                default = "22",
+                options = HOUR_OPTIONS,
+            ),
+            schema.Dropdown(
+                id = "saver_end",
+                name = "Super off-peak ends",
+                desc = "Hour the super off-peak period ends",
+                icon = "sun",
+                default = "5",
+                options = HOUR_OPTIONS,
+            ),
         ],
     )
+
+def hour_label(h):
+    if h == 0:
+        return "midnight"
+    if h == 12:
+        return "noon"
+    return "%d %s" % (h % 12, "am" if h < 12 else "pm")
+
+HOUR_OPTIONS = [schema.Option(display = hour_label(h), value = str(h)) for h in range(24)]

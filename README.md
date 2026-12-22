@@ -49,6 +49,8 @@ SELECT consumption_kwh FROM sense_energy WHERE period = 'hour' AND time > now() 
 
 Upload the folder's files to Tronbyt as a zip, with `manifest.yaml` at the zip's root, then set **InfluxDB URL** to the server that holds the `sense` database, e.g. `http://192.168.1.10:8086`. Leave the URL blank to see sample data. Sense's "Always On" and "Other" loads are left out of the device list unless **Show Always On and Other** is on.
 
+For a time-of-day electric rate, turn on **Color by time-of-day rate** and set the on-peak and super off-peak hours: bars are green for super off-peak, amber for off-peak and red for on-peak, by each hour's start in the device's time zone. The defaults (on-peak 4 pm–10 pm, super off-peak 10 pm–5 am, every day) are one co-op's schedule; rates that differ by weekday or season aren't supported.
+
 The Tronbyt server must be allowed to reach LAN addresses (`PIXLET_HTTP_BLOCK_PRIVATE_IPS=false`).
 
 ## Development
