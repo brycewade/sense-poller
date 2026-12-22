@@ -1,0 +1,29 @@
+# Sense energy poller: writes readings to the IOTstack InfluxDB 1.8 container
+# over IOTstack's Docker network. Nothing is published on the host.
+services:
+  sense-poller:
+    build: .
+    image: sense-poller:local
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      - INFLUX_URL=http://influxdb:8086
+      - INFLUX_DB=sense
+    volumes:
+      - ./data:/data # auth.json: Sense session tokens, mode 600
+    networks: [iotstack]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(time.time()-os.path.getmtime('/tmp/heartbeat')>300)"]
+      interval: 1m
+      timeout: 5s
+      retries: 3
+      start_period: 3m
+
+networks:
+  iotstack:
+    name: iotstack_default
+    external: true
