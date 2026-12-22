@@ -10,6 +10,9 @@ services:
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    env_file:
+      - path: .env # INFLUX_USERNAME, INFLUX_PASSWORD if InfluxDB has authentication on; mode 600
+        required: false
     environment:
       - INFLUX_URL=http://influxdb:8086
       - INFLUX_DB=sense

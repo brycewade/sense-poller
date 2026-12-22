@@ -116,3 +116,39 @@ def test_day_lines_going_back_a_day_writes_that_days_device_totals():
     assert f"sense_energy,period=day consumption_kwh=48.0 {ts}" in lines
     assert f"sense_device_energy,device=Dryer,device_id=abc,period=day energy_kwh=1.5 {ts}" in lines
     assert sum(x.startswith("sense_energy,period=hour") for x in lines) == 24
+
+
+class FakeResponse:
+    status = 204
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+class FakeSession:
+    def __init__(self):
+        self.calls = []
+
+    def post(self, url, **kwargs):
+        self.calls.append((url, kwargs))
+        return FakeResponse()
+
+
+def test_write_influx_without_credentials_sends_no_auth(monkeypatch):
+    monkeypatch.setattr(poller, "INFLUX_USERNAME", "")
+    session = FakeSession()
+    asyncio.run(poller.write_influx(session, ["m v=1 1"]))
+    assert session.calls[0][1]["auth"] is None
+
+
+def test_write_influx_sends_basic_auth_when_configured(monkeypatch):
+    monkeypatch.setattr(poller, "INFLUX_USERNAME", "writer")
+    monkeypatch.setattr(poller, "INFLUX_PASSWORD", "pw")
+    session = FakeSession()
+    asyncio.run(poller.write_influx(session, ["m v=1 1"]))
+    url, kwargs = session.calls[0]
+    assert kwargs["auth"].login == "writer" and kwargs["auth"].password == "pw"
+    assert "pw" not in url and "pw" not in str(kwargs["params"])

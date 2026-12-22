@@ -23,6 +23,8 @@ The password is used only for that login and is never stored. `data/auth.json` k
 
 If renewal ever fails, the log says so and the poller retries every 15 minutes; run the login command again to fix it. Logging out of Sense or changing the password revokes the session.
 
+The database name is set by `INFLUX_DB` in `compose.yaml`. If InfluxDB has authentication enabled, put `INFLUX_USERNAME` and `INFLUX_PASSWORD` for a user that can write to that database in a `.env` file beside `compose.yaml`, with mode 600; they're sent as HTTP basic auth.
+
 ## Data
 
 | Measurement | Tags | Fields | Time | Every |
@@ -47,7 +49,7 @@ SELECT consumption_kwh FROM sense_energy WHERE period = 'hour' AND time > now() 
 
 `tronbyt/sensedashboard` is a Tronbyt app showing live watts, today's kWh, the top devices that are on, and the last 24 hours as hourly bars. The bar for the hour still in progress is dimmer. At 64x32 it leaves out the device list.
 
-Upload the folder's files to Tronbyt as a zip, with `manifest.yaml` at the zip's root, then set **InfluxDB URL** to the server that holds the `sense` database, e.g. `http://192.168.1.10:8086`. Leave the URL blank to see sample data. Sense's "Always On" and "Other" loads are left out of the device list unless **Show Always On and Other** is on.
+Upload the folder's files to Tronbyt as a zip, with `manifest.yaml` at the zip's root, then set **InfluxDB URL** to the server that holds the `sense` database, e.g. `http://192.168.1.10:8086`. Leave the URL blank to see sample data. If the poller writes to a database with another name, set **Database** to match; if InfluxDB has authentication on, set **Username** and **Password** for a user that can read it. Sense's "Always On" and "Other" loads are left out of the device list unless **Show Always On and Other** is on.
 
 For a time-of-day electric rate, turn on **Color by time-of-day rate** and set the on-peak and super off-peak hours: bars are green for super off-peak, amber for off-peak and red for on-peak, by each hour's start in the device's time zone. The defaults (on-peak 4 pm–10 pm, super off-peak 10 pm–5 am, every day) are one co-op's schedule; rates that differ by weekday or season aren't supported.
 

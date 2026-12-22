@@ -46,10 +46,13 @@ RATE_COLORS = {
 
 DEFAULT_TZ = "America/Chicago"
 
+# The database sense-poller writes to unless INFLUX_DB says otherwise.
+DEFAULT_DB = "sense"
+
 def main(config):
     url = config.str("url", "")
     if url:
-        data, error = fetch(url)
+        data, error = fetch(url, influx_options(config))
         if error:
             return render_error(error)
     else:
@@ -69,20 +72,34 @@ def main(config):
 
     return render.Root(child = layout_2x(data) if IS_2X else layout_1x(data))
 
-def fetch(url):
+def influx_options(config):
+    """Database and optional basic-auth credentials for InfluxDB queries."""
+    options = {"db": config.str("database", "") or DEFAULT_DB}
+    if config.str("username", ""):
+        options["auth"] = (config.str("username", ""), config.str("password", ""))
+    return options
+
+def fetch(url, options):
+    kwargs = {"auth": options["auth"]} if "auth" in options else {}
     res = http.get(
         url.rstrip("/") + "/query",
-        params = {"db": "sense", "epoch": "s", "q": QUERY},
+        params = {"db": options["db"], "epoch": "s", "q": QUERY},
         ttl_seconds = 30,
+        **kwargs
     )
+    if res.status_code in (401, 403):
+        return None, "InfluxDB rejected the username or password"
     if res.status_code != 200:
         return None, "InfluxDB HTTP %d" % res.status_code
     results = res.json().get("results", [])
-    if len(results) != 4:
-        return None, "Unexpected InfluxDB response"
     for r in results:
+        if r.get("error") == "not executed":
+            # InfluxDB 1.x's whole answer to a multi-statement query on a missing database.
+            return None, "No InfluxDB database \"%s\"" % options["db"]
         if r.get("error"):
             return None, r["error"]
+    if len(results) != 4:
+        return None, "Unexpected InfluxDB response"
 
     power = first_point(results[0])
     if not power:
@@ -256,6 +273,28 @@ def get_schema():
                 name = "InfluxDB URL",
                 desc = "InfluxDB 1.x server holding the sense database, e.g. http://192.168.1.10:8086. Leave blank for sample data.",
                 icon = "server",
+                default = "",
+            ),
+            schema.Text(
+                id = "database",
+                name = "Database",
+                desc = "InfluxDB database to read. Leave blank for sense.",
+                icon = "database",
+                default = "",
+            ),
+            schema.Text(
+                id = "username",
+                name = "Username",
+                desc = "Only if InfluxDB has authentication on: a user that can read the database",
+                icon = "user",
+                default = "",
+            ),
+            schema.Text(
+                id = "password",
+                name = "Password",
+                desc = "Password for that user",
+                icon = "key",
+                secret = True,
                 default = "",
             ),
             schema.Toggle(

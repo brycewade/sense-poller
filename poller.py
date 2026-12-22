@@ -30,6 +30,9 @@ AUTH_FILE = Path(os.environ.get("SENSE_AUTH_FILE", "/data/auth.json"))
 HEARTBEAT_FILE = Path(os.environ.get("HEARTBEAT_FILE", "/tmp/heartbeat"))
 INFLUX_URL = os.environ.get("INFLUX_URL", "http://influxdb:8086")
 INFLUX_DB = os.environ.get("INFLUX_DB", "sense")
+# Only needed when InfluxDB has authentication enabled.
+INFLUX_USERNAME = os.environ.get("INFLUX_USERNAME", "")
+INFLUX_PASSWORD = os.environ.get("INFLUX_PASSWORD", "")
 # Same cadence as Home Assistant's Sense integration: power every minute,
 # energy totals every five.
 REALTIME_INTERVAL = 60
@@ -154,6 +157,7 @@ async def write_influx(session: aiohttp.ClientSession, lines: list[str]) -> None
         f"{INFLUX_URL}/write",
         params={"db": INFLUX_DB, "precision": "s"},
         data="\n".join(lines).encode(),
+        auth=aiohttp.BasicAuth(INFLUX_USERNAME, INFLUX_PASSWORD) if INFLUX_USERNAME else None,
         timeout=aiohttp.ClientTimeout(total=10),
     ) as resp:
         if resp.status != 204:
